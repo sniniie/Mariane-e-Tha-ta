@@ -1,13 +1,8 @@
-import os
-import urllib.request
 import cv2
+import torch
 import numpy as np
-import onnxruntime as ort
 import streamlit as st
 from PIL import Image, ImageEnhance
-
-MODELO_URL = "https://huggingface.co"
-MODELO_PATH = "/tmp/face_paint_512_v2_0.onnx"
 
 def _converter_para_bgr(imagem):
     img = np.array(imagem.convert("RGB"))
@@ -24,41 +19,28 @@ def _vibrar_cores(img_bgr, saturacao=1.35, brilho=1.05):
     return cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
 
 @st.cache_resource
-def _carregar_modelo_ia():
-    if os.path.exists(MODELO_PATH) and os.path.getsize(MODELO_PATH) < 1_000_000:
-        os.remove(MODELO_PATH)
-
-    if not os.path.exists(MODELO_PATH):
-        req = urllib.request.Request(
-            MODELO_URL,
-            headers={"User-Agent": "Mozilla/5.0"}
-        )
-        with urllib.request.urlopen(req, timeout=60) as resp, open(MODELO_PATH, "wb") as out:
-            out.write(resp.read())
-
-    return ort.InferenceSession(MODELO_PATH, providers=["CPUExecutionProvider"])
+def _carregar_animegan():
+    modelo = torch.hub.load(
+        "bryandlee/animegan2-pytorch:main",
+        "generator",
+        pretrained="face_paint_512_v2",
+        trust_repo=True
+    )
+    modelo.eval()
+    face2paint = torch.hub.load(
+        "bryandlee/animegan2-pytorch:main",
+        "face2paint",
+        size=512,
+        trust_repo=True
+    )
+    return modelo, face2paint
 
 def anime(imagem):
-    sessao = _carregar_modelo_ia()
-    img_rgb = np.array(imagem.convert("RGB"))
-    h_orig, w_orig = img_rgb.shape[:2]
-
-    escala = min(1.0, 512 / max(w_orig, h_orig))
-    novo_w = max(32, (int(w_orig * escala) // 32) * 32)
-    novo_h = max(32, (int(h_orig * escala) // 32) * 32)
-    img_resized = cv2.resize(img_rgb, (novo_w, novo_h), interpolation=cv2.INTER_AREA)
-
-    entrada = img_resized.astype(np.float32) / 127.5 - 1.0
-    entrada = np.expand_dims(entrada, axis=0)
-
-    primeiro_input = next(iter(sessao.get_inputs()))
-    resultados = sessao.run(None, {primeiro_input.name: entrada})
-    primeiro_resultado = next(iter(resultados))
-    imagem_gerada = next(iter(primeiro_resultado))
-
-    saida = ((imagem_gerada + 1.0) * 127.5).clip(0, 255).astype(np.uint8)
-    saida = cv2.resize(saida, (w_orig, h_orig), interpolation=cv2.INTER_LANCZOS4)
-    return Image.fromarray(saida)
+    modelo, face2paint = _carregar_animegan()
+    img_rgb = imagem.convert("RGB")
+    w_orig, h_orig = img_rgb.size
+    resultado = face2paint(modelo, img_rgb)
+    return resultado.resize((w_orig, h_orig), Image.Resampling.LANCZOS)
 
 def cartoon(imagem):
     img_bgr = _converter_para_bgr(imagem)
