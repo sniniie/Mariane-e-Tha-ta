@@ -1,6 +1,13 @@
+import os
+import urllib.request
 import cv2
 import numpy as np
+import onnxruntime as ort
+import streamlit as st
 from PIL import Image, ImageEnhance
+
+MODELO_URL = "https://huggingface.co"
+MODELO_PATH = "/tmp/face_paint_512_v2_0.onnx"
 
 def _converter_para_bgr(imagem):
     img = np.array(imagem.convert("RGB"))
@@ -16,28 +23,42 @@ def _vibrar_cores(img_bgr, saturacao=1.35, brilho=1.05):
     hsv[:, :, 2] = np.clip(hsv[:, :, 2] * brilho, 0, 255)
     return cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
 
+@st.cache_resource
+def _carregar_modelo_ia():
+    if os.path.exists(MODELO_PATH) and os.path.getsize(MODELO_PATH) < 1_000_000:
+        os.remove(MODELO_PATH)
+
+    if not os.path.exists(MODELO_PATH):
+        req = urllib.request.Request(
+            MODELO_URL,
+            headers={"User-Agent": "Mozilla/5.0"}
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp, open(MODELO_PATH, "wb") as out:
+            out.write(resp.read())
+
+    return ort.InferenceSession(MODELO_PATH, providers=["CPUExecutionProvider"])
+
 def anime(imagem):
-    img_bgr = _converter_para_bgr(imagem)
+    sessao = _carregar_modelo_ia()
+    img_rgb = np.array(imagem.convert("RGB"))
+    h_orig, w_orig = img_rgb.shape[:2]
 
-    # 1. Pintura limpa sem manchas (preserva detalhes da grama e nuvens)
-    pintura = cv2.pyrMeanShiftFiltering(img_bgr, sp=12, sr=28)
-    pintura = cv2.edgePreservingFilter(pintura, flags=1, sigma_s=45, sigma_r=0.35)
+    escala = min(1.0, 512 / max(w_orig, h_orig))
+    novo_w = max(32, (int(w_orig * escala) // 32) * 32)
+    novo_h = max(32, (int(h_orig * escala) // 32) * 32)
+    img_resized = cv2.resize(img_rgb, (novo_w, novo_h), interpolation=cv2.INTER_AREA)
 
-    # 2. Paleta de anime: aumenta saturação e luminosidade
-    vibrante = _vibrar_cores(pintura, saturacao=1.35, brilho=1.10)
+    entrada = img_resized.astype(np.float32) / 127.5 - 1.0
+    entrada = np.expand_dims(entrada, axis=0)
 
-    # 3. Efeito Bloom (luz suave de cenário de anime no céu e nas áreas claras)
-    bloom = cv2.GaussianBlur(vibrante, (21, 21), 0)
-    iluminado = cv2.addWeighted(vibrante, 0.82, bloom, 0.25, 0)
+    primeiro_input = next(iter(sessao.get_inputs()))
+    resultados = sessao.run(None, {primeiro_input.name: entrada})
+    primeiro_resultado = next(iter(resultados))
+    imagem_gerada = next(iter(primeiro_resultado))
 
-    # 4. Contornos bem finos e discretos (só nas divisões grandes, sem sujar a grama)
-    gray = cv2.cvtColor(pintura, cv2.COLOR_BGR2GRAY)
-    bordas = cv2.Canny(gray, 110, 220)
-    mascara_borda = (bordas > 0)
-    resultado = iluminado.copy()
-    resultado[mascara_borda] = (resultado[mascara_borda] * 0.45).astype(np.uint8)
-
-    return _retornar_rgb(resultado)
+    saida = ((imagem_gerada + 1.0) * 127.5).clip(0, 255).astype(np.uint8)
+    saida = cv2.resize(saida, (w_orig, h_orig), interpolation=cv2.INTER_LANCZOS4)
+    return Image.fromarray(saida)
 
 def cartoon(imagem):
     img_bgr = _converter_para_bgr(imagem)
@@ -122,7 +143,7 @@ def espelhamento(imagem):
     return imagem.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
 
 FILTROS = {
-    "Anime": anime,
+    "Anime (IA Real)": anime,
     "Cartoon": cartoon,
     "Pixel Art": pixel_art,
     "Aquarela": aquarela,
