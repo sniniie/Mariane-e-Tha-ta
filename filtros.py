@@ -34,18 +34,6 @@ def _carregar_animegan():
         trust_repo=True
     )
     return modelo, face2paint
-'''
-def anime(imagem):
-    modelo, face2paint = _carregar_animegan()
-
-    img_rgb = imagem.convert("RGB")
-
-    resultado = face2paint(modelo, img_rgb)
-
-    print("Tipo do resultado:", type(resultado))
-    print("Resultado:", resultado)
-
-    return resultado
 
 def anime(imagem):
     modelo, face2paint = _carregar_animegan()
@@ -58,7 +46,7 @@ def anime(imagem):
     
     resultado = face2paint(modelo, img_rgb)
     return resultado.resize((w_orig, h_orig), Image.Resampling.LANCZOS)
-    '''
+
 def cartoon(imagem):
     img_bgr = _converter_para_bgr(imagem)
     suave = cv2.bilateralFilter(img_bgr, d=9, sigmaColor=80, sigmaSpace=80)
