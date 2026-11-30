@@ -78,20 +78,6 @@ def pixel_art(imagem):
 
 def aquarela(imagem):
     img_bgr = _converter_para_bgr(imagem)
-    suave = cv2.bilateralFilter(img_bgr, d=9, sigmaColor=80, sigmaSpace=80)
-    suave = cv2.edgePreservingFilter(suave, flags=1, sigma_s=50, sigma_r=0.35)
-    vibrante = _vibrar_cores(suave, saturacao=1.4, brilho=1.05)
-
-    gray = cv2.cvtColor(suave, cv2.COLOR_BGR2GRAY)
-    bordas = cv2.adaptiveThreshold(
-        cv2.medianBlur(gray, 7), 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY, 11, 8
-    )
-
-    resultado = cv2.bitwise_and(vibrante, vibrante, mask=bordas)
-    return _retornar_rgb(resultado)
-
-    """
-    img_bgr = _converter_para_bgr(imagem)
     pintura = cv2.stylization(img_bgr, sigma_s=90, sigma_r=0.45)
     suave = cv2.edgePreservingFilter(pintura, flags=1, sigma_s=40, sigma_r=0.3)
     mistura = cv2.addWeighted(pintura, 0.7, suave, 0.3, 0)
@@ -100,7 +86,7 @@ def aquarela(imagem):
     pil_img = ImageEnhance.Color(pil_img).enhance(1.25)
     pil_img = ImageEnhance.Contrast(pil_img).enhance(1.1)
     return pil_img
-"""
+
 def desenho(imagem):
     img_bgr = _converter_para_bgr(imagem)
     gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
@@ -144,7 +130,7 @@ def espelhamento(imagem):
     return imagem.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
 
 FILTROS = {
-    "Anime (IA Real)": anime,
+    #"Anime (IA Real)": anime,
     "Cartoon": cartoon,
     "Pixel Art": pixel_art,
     "Aquarela": aquarela,
