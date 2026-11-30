@@ -29,7 +29,7 @@ def _retornar_rgb(img_bgr):
 def _carregar_sessao_ia(estilo):
     info = MODELOS_IA[estilo]
     if not os.path.exists(info["path"]):
-        resposta = requests.get(info["url"], timeout=40)
+        resposta = requests.get(info["url"], timeout=45)
         resposta.raise_for_status()
         with open(info["path"], "wb") as f:
             f.write(resposta.content)
@@ -48,10 +48,12 @@ def _rodar_anime_ia(imagem, estilo):
     entrada = img_resized.astype(np.float32) / 127.5 - 1.0
     entrada = np.expand_dims(entrada, axis=0)
 
-    nome_input = sessao.get_inputs()[0].name
-    saida = sessao.run(None, {nome_input: entrada})[0][0]
+    primeiro_input = next(iter(sessao.get_inputs()))
+    resultados = sessao.run(None, {primeiro_input.name: entrada})
+    primeiro_resultado = next(iter(resultados))
+    imagem_gerada = next(iter(primeiro_resultado))
 
-    saida = ((saida + 1.0) * 127.5).clip(0, 255).astype(np.uint8)
+    saida = ((imagem_gerada + 1.0) * 127.5).clip(0, 255).astype(np.uint8)
     saida = cv2.resize(saida, (w_orig, h_orig), interpolation=cv2.INTER_LANCZOS4)
     return Image.fromarray(saida)
 
@@ -143,7 +145,6 @@ def pop_art(imagem):
     img_bgr = _converter_para_bgr(imagem)
     gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
     gray = cv2.equalizeHist(gray)
-    # Aplica mapa de cores vibrantes estilo serigrafia Pop Art
     arte = cv2.applyColorMap(gray, cv2.COLORMAP_TWILIGHT_SHIFTED)
     return _retornar_rgb(arte)
 
