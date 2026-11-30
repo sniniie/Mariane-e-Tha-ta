@@ -10,13 +10,6 @@ def _retornar_rgb(img_bgr):
     img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
     return Image.fromarray(img_rgb)
 
-def _quantizar_cores(img_bgr, k=12):
-    dados = np.float32(img_bgr).reshape((-1, 3))
-    criterios = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 15, 0.5)
-    _, labels, centros = cv2.kmeans(dados, k, None, criterios, 5, cv2.KMEANS_PP_CENTERS)
-    centros = np.uint8(centros)
-    return centros[labels.flatten()].reshape(img_bgr.shape)
-
 def _vibrar_cores(img_bgr, saturacao=1.35, brilho=1.05):
     hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV).astype(np.float32)
     hsv[:, :, 1] = np.clip(hsv[:, :, 1] * saturacao, 0, 255)
@@ -25,28 +18,25 @@ def _vibrar_cores(img_bgr, saturacao=1.35, brilho=1.05):
 
 def anime(imagem):
     img_bgr = _converter_para_bgr(imagem)
-    h, w = img_bgr.shape[:2]
 
-    # Suaviza a pele mantendo traços do rosto nítidos
-    pequena = cv2.resize(img_bgr, (max(1, w // 2), max(1, h // 2)), interpolation=cv2.INTER_AREA)
-    for _ in range(4):
-        pequena = cv2.bilateralFilter(pequena, d=9, sigmaColor=65, sigmaSpace=65)
-    suave = cv2.resize(pequena, (w, h), interpolation=cv2.INTER_LANCZOS4)
+    # 1. Pintura limpa sem manchas (preserva detalhes da grama e nuvens)
+    pintura = cv2.pyrMeanShiftFiltering(img_bgr, sp=12, sr=28)
+    pintura = cv2.edgePreservingFilter(pintura, flags=1, sigma_s=45, sigma_r=0.35)
 
-    # Cores vibrantes estilo animação japonesa e blocos de sombra (cel shading)
-    vibrante = _vibrar_cores(suave, saturacao=1.45, brilho=1.08)
-    pintura = _quantizar_cores(vibrante, k=14)
-    mistura = cv2.addWeighted(vibrante, 0.45, pintura, 0.55, 0)
+    # 2. Paleta de anime: aumenta saturação e luminosidade
+    vibrante = _vibrar_cores(pintura, saturacao=1.35, brilho=1.10)
 
-    # Linhas finas e limpas (sem sujeira no rosto)
-    gray = cv2.cvtColor(suave, cv2.COLOR_BGR2GRAY)
-    blur1 = cv2.GaussianBlur(gray, (3, 3), 0)
-    blur2 = cv2.GaussianBlur(gray, (9, 9), 0)
-    dog = cv2.divide(blur1, blur2, scale=255)
-    _, bordas = cv2.threshold(dog, 240, 255, cv2.THRESH_BINARY)
-    bordas = cv2.medianBlur(bordas, 3)
+    # 3. Efeito Bloom (luz suave de cenário de anime no céu e nas áreas claras)
+    bloom = cv2.GaussianBlur(vibrante, (21, 21), 0)
+    iluminado = cv2.addWeighted(vibrante, 0.82, bloom, 0.25, 0)
 
-    resultado = cv2.bitwise_and(mistura, mistura, mask=bordas)
+    # 4. Contornos bem finos e discretos (só nas divisões grandes, sem sujar a grama)
+    gray = cv2.cvtColor(pintura, cv2.COLOR_BGR2GRAY)
+    bordas = cv2.Canny(gray, 110, 220)
+    mascara_borda = (bordas > 0)
+    resultado = iluminado.copy()
+    resultado[mascara_borda] = (resultado[mascara_borda] * 0.45).astype(np.uint8)
+
     return _retornar_rgb(resultado)
 
 def cartoon(imagem):
