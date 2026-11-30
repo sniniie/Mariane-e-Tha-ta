@@ -8,12 +8,12 @@ from PIL import Image, ImageEnhance
 
 MODELOS_IA = {
     "Anime": {
-        "url": "https://github.com",
+        "url": "https://huggingface.co",
         "path": "AnimeGANv2_Hayao.onnx",
     },
     "Anime Cinema": {
-        "url": "https://github.com",
-        "path": "AnimeGANv2_Shinkai.onnx",
+        "url": "https://huggingface.co",
+        "path": "face_paint_512_v2_0.onnx",
     },
 }
 
@@ -28,12 +28,21 @@ def _retornar_rgb(img_bgr):
 @st.cache_resource
 def _carregar_sessao_ia(estilo):
     info = MODELOS_IA[estilo]
-    if not os.path.exists(info["path"]):
-        resposta = requests.get(info["url"], timeout=45)
+    caminho = info["path"]
+
+    # Apaga qualquer arquivo corrompido ou incompleto de tentativas anteriores
+    if os.path.exists(caminho) and os.path.getsize(caminho) < 1_000_000:
+        os.remove(caminho)
+
+    if not os.path.exists(caminho):
+        resposta = requests.get(info["url"], allow_redirects=True, timeout=60)
         resposta.raise_for_status()
-        with open(info["path"], "wb") as f:
+        if len(resposta.content) < 1_000_000:
+            raise ValueError("O arquivo baixado não é um modelo ONNX válido.")
+        with open(caminho, "wb") as f:
             f.write(resposta.content)
-    return ort.InferenceSession(info["path"], providers=["CPUExecutionProvider"])
+
+    return ort.InferenceSession(caminho, providers=["CPUExecutionProvider"])
 
 def _rodar_anime_ia(imagem, estilo):
     sessao = _carregar_sessao_ia(estilo)
@@ -153,7 +162,7 @@ def espelhamento(imagem):
 
 FILTROS = {
     "Anime (Studio Ghibli IA)": anime,
-    "Anime Cinema (Shinkai IA)": anime_cinema,
+    "Anime Cinema (Retrato IA)": anime_cinema,
     "Cartoon": cartoon,
     "Pixel Art (16-bit)": pixel_art,
     "Aquarela": aquarela,
