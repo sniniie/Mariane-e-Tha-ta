@@ -130,7 +130,7 @@ def espelhamento(imagem):
     return imagem.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
 
 FILTROS = {
-    #"Anime (IA Real)": anime,
+    "Anime (IA Real)": anime,
     "Cartoon": cartoon,
     "Pixel Art": pixel_art,
     "Aquarela": aquarela,
