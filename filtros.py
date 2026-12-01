@@ -36,6 +36,7 @@ def _carregar_animegan():
     return modelo, face2paint
 
 def anime(imagem):
+    """
     modelo, face2paint = _carregar_animegan()
     img_rgb = imagem.convert("RGB")
     w_orig, h_orig = img_rgb.size
@@ -43,7 +44,10 @@ def anime(imagem):
     if resultado.size != (w_orig, h_orig):
         resultado = resultado.resize((w_orig, h_orig),Image.Resampling.LANCZOS)
     return resultado
-    
+"""
+    modelo, face2paint = _carregar_animegan()
+    img_rgb = imagem.convert("RGB")
+    w_orig, h_orig = img_rgb.size
     resultado = face2paint(modelo, img_rgb)
     return resultado.resize((w_orig, h_orig), Image.Resampling.LANCZOS)
 
